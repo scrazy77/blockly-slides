@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>巢狀迴圈</title>
+<!-- 操作：→ / 空白鍵 / PageDown 下一步（動畫跑完才換頁）；← / PageUp 上一步；P 自動播放；R 重來；F 全螢幕 -->
+<style>
+:root{--loop:#5ba55b;--var:#a55b80;--text:#5ba58c;--math:#5b67a5;--act:#d9822b;--bg:#fffaf0;--ink:#2b2b2b;--navy:#1d3557;--hl:#ffd23f;--red:#e4572e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1e1e1e;overflow:hidden;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;color:var(--ink)}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center}
+.slide{position:absolute;inset:0;background:var(--bg);padding:40px 60px 70px;display:none;flex-direction:column;overflow:hidden}
+.slide.on{display:flex}
+h1{font-size:96px;margin:0;color:var(--navy);letter-spacing:4px}
+h2{font-size:42px;margin:0 0 6px;color:var(--navy)}
+.sub{font-size:26px;color:#555;margin:0 0 14px}
+.take{margin-top:auto;font-size:28px;background:#fff;border-left:10px solid var(--loop);padding:12px 20px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.take b{color:var(--red)}
+#pager{position:absolute;right:24px;bottom:18px;font-size:18px;color:#888}
+#navbtn{position:absolute;left:24px;bottom:14px;display:flex;gap:8px}
+button{font:inherit;font-size:18px;white-space:nowrap;border:0;border-radius:8px;padding:6px 14px;background:#e9e2d0;color:#333;cursor:pointer}
+button:hover{background:#ddd2b8}
+button.main{background:var(--loop);color:#fff}
+
+/* ---- 積木（仿網站 Blockly 傳統積木的顏色與文字） ---- */
+.blocks{font-size:21px;line-height:1.15}
+.stmt{color:#fff;border-radius:.4em;margin:.22em 0;width:max-content;transition:box-shadow .2s}
+.row{display:flex;align-items:center;gap:.3em;padding:.38em .6em;white-space:nowrap;border-radius:.4em}
+.c-loop{background:var(--loop)}
+.c-set{background:var(--var)}
+.c-say{background:var(--text)}
+.c-act{background:var(--act)}
+.mouth{display:flex}
+.lab{width:3.4em;padding:.3em .6em;font-size:.9em;white-space:nowrap}
+.body{background:var(--bg);border-radius:.35em 0 0 .35em;padding:.2em .4em .2em .25em;min-height:2em;min-width:6em}
+.foot{height:.7em}
+.pill{display:inline-flex;align-items:center;gap:.25em;border-radius:.7em;padding:.18em .5em;font-weight:600}
+.p-var{background:var(--var);border:2px solid rgba(255,255,255,.55)}
+.p-varf{background:rgba(255,255,255,.28);border-radius:.3em}
+.p-numw{background:var(--math);padding:.15em;border-radius:.35em;display:inline-flex}
+.p-num{background:#fff;color:#333;border-radius:.25em;padding:.08em .4em;min-width:1.3em;justify-content:center;font-weight:600}
+.p-text{background:var(--text);border:2px solid rgba(255,255,255,.55);padding:.12em .4em}
+.fld{background:#fff;color:#333;border-radius:.25em;padding:0 .35em;min-width:1em;display:inline-block;text-align:center;font-family:Menlo,Consolas,monospace}
+.p-join{background:var(--text);border:2px solid rgba(255,255,255,.55)}
+.p-math{background:var(--math);border:2px solid rgba(255,255,255,.55)}
+.stmt.active:not(.c-loop),.c-loop.active>.row{box-shadow:0 0 0 4px var(--hl),0 0 20px 6px rgba(255,210,63,.9)}
+.callout{outline:3px dashed var(--red);outline-offset:3px}
+
+/* ---- 動畫區 ---- */
+.anim{display:grid;grid-template-columns:620px 1fr;gap:22px;flex:1;min-height:0}
+.anim .left{overflow:hidden}
+.anim .blocks{font-size:19px}
+.anim .right{display:flex;flex-direction:column;gap:12px;min-height:0}
+.vars{display:flex;gap:12px;flex-wrap:wrap}
+.var{background:#fff;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.1);padding:8px 14px;display:flex;align-items:center;gap:10px;font-size:24px}
+.vn{background:var(--var);color:#fff;border-radius:8px;padding:2px 10px;font-weight:700}
+.vv{font-family:Menlo,Consolas,monospace;font-weight:700;min-width:1.5em;display:inline-block}
+.vv.pop{animation:pop .45s}
+@keyframes pop{0%{transform:scale(1.7);color:var(--red)}100%{transform:scale(1)}}
+.vis{display:flex;gap:16px;flex:1;min-height:0}
+.out{flex:1;background:#fff;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.1);padding:10px 16px;overflow:hidden;display:flex;flex-direction:column}
+.out .ttl{font-size:18px;color:#888;margin-bottom:6px}
+.out .ln{font-family:Menlo,Consolas,monospace;font-size:28px;line-height:1.25;white-space:pre}
+.out .ln.new{animation:slidein .4s;color:var(--red)}
+@keyframes slidein{from{opacity:0;transform:translateX(-20px)}to{opacity:1}}
+.grid{display:grid;gap:8px;align-content:start}
+.grid .h{font-size:18px;color:#777;display:flex;align-items:center;justify-content:center}
+.cell{width:64px;height:58px;border-radius:12px;background:#eee;color:#bbb;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;transition:background .2s}
+.cell.done{background:#bfe3bf;color:#2d6a2d}
+.cell.cur{background:var(--hl);color:#333;transform:scale(1.12);box-shadow:0 0 0 3px #e0a800}
+.note{font-size:27px;background:var(--navy);color:#fff;border-radius:12px;padding:12px 18px;min-height:62px}
+.ctrl{display:flex;gap:8px;align-items:center}
+.ctrl button{font-size:16px;padding:6px 10px}
+.ctrl .prog{margin-left:auto;color:#888;font-size:16px;white-space:nowrap}
+
+/* ---- 其他版面 ---- */
+.cols{display:flex;gap:18px;flex:1;min-height:0}
+.card{background:#fff;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.1);padding:16px 18px;flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card h3{margin:0;font-size:26px}
+.card.mini{padding:12px 14px}
+.mini .blocks{font-size:13.5px}
+.outbox{font-family:Menlo,Consolas,monospace;font-size:17px;line-height:1.2;background:#f6f6f6;border-radius:8px;padding:8px 12px;white-space:pre;margin-top:auto}
+.frag{visibility:hidden;opacity:0;transition:opacity .4s}
+.frag.shown{visibility:visible;opacity:1}
+.ok{color:#2d8a2d}.bad{color:var(--red)}
+.big{font-size:30px;line-height:1.6}
+.q{font-size:28px;line-height:1.5}
+.ans{font-size:34px;font-weight:700;color:var(--red)}
+ul.pts{font-size:32px;line-height:1.9;margin:10px 0 0;padding-left:1.2em}
+.nest{position:relative;width:340px;height:340px}
+.nest div{position:absolute;border-radius:24px;display:flex;align-items:flex-start;justify-content:center;color:#fff;font-size:24px;font-weight:700;padding-top:12px}
+.nest .o{inset:0;background:var(--loop)}
+.nest .i{inset:70px 40px 40px 70px;background:#7cc47c;animation:breathe 2s infinite}
+.nest .s{inset:150px 90px 90px 150px;background:var(--hl);color:#333;align-items:center;padding:0;font-size:44px}
+@keyframes breathe{50%{transform:scale(1.05)}}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<section class="slide" style="flex-direction:row;align-items:center;gap:80px;padding:60px 100px">
+  <div>
+    <div class="sub">5e 國小基礎 · 12/12</div>
+    <h1>巢狀迴圈</h1>
+    <p style="font-size:40px;margin:20px 0 0;color:#444">迴圈裡面，還有迴圈！</p>
+  </div>
+  <div class="nest"><div class="o">外層迴圈</div><div class="i">內層迴圈</div><div class="s">★</div></div>
+</section>
+
+<section class="slide">
+  <h2>先複習：一層迴圈做出「一行」</h2>
+  <div class="anim" data-demo="review"></div>
+  <div class="take">一層迴圈 → 一行 <b>****</b>。那如果要畫<b>好幾行</b>呢？</div>
+</section>
+
+<section class="slide">
+  <h2>生活中的巢狀迴圈</h2>
+  <div class="sub">體育課：跳 3 組，每組跳 5 下</div>
+  <div class="anim" data-demo="jump"></div>
+  <div class="take"><b>外層走 1 步，內層跑 1 圈</b>：3 組 × 5 下 = 15 下</div>
+</section>
+
+<section class="slide">
+  <h2>排出站位牌：2 排，每排 3 個人</h2>
+  <div class="anim" data-demo="seats"></div>
+  <div class="take">先把<b>第 1 排</b>的每個人都排完，才換<b>第 2 排</b></div>
+</section>
+
+<section class="slide">
+  <h2>畫出 3 × 3 的星星</h2>
+  <div class="anim" data-demo="square"></div>
+  <div class="take">外層管<b>第幾行</b>，內層負責<b>這一行的每一顆星</b></div>
+</section>
+
+<section class="slide">
+  <h2>內層的次數，可以跟著外層變</h2>
+  <div class="anim" data-demo="triangle"></div>
+  <div class="take">內層「到 <b>i</b>」：第 i 行就有 i 顆星，一共 1 + 2 + 3 + 4 = <b>10</b> 次</div>
+</section>
+
+<section class="slide" style="padding-left:36px;padding-right:36px">
+  <h2>積木放的位置很重要</h2>
+  <div class="sub">先猜猜看，每一種會說出什麼？</div>
+  <div class="cols" id="mistakes" style="gap:14px"></div>
+</section>
+
+<section class="slide">
+  <h2>算算看：一共跑幾次？</h2>
+  <div class="cols" style="align-items:flex-start;flex:0">
+    <div class="card"><div class="q">外層跑 <b>4</b> 次，<br>內層每次跑 <b>5</b> 次。<br>內層的積木一共跑幾次？</div><div class="ans frag">4 × 5 = 20 次</div></div>
+    <div class="card"><div class="q">外層 i 從 1 到 <b>4</b>，<br>內層 j 從 1 到 <b>i</b>。<br>內層一共跑幾次？</div><div class="ans frag">1 + 2 + 3 + 4 = 10 次</div></div>
+    <div class="card"><div class="q">外層跑 <b>3</b> 次，<br>內層每次跑 <b>2</b> 次，<br>「說出」放在<b>內層裡面</b>。<br>一共說出幾行？</div><div class="ans frag">3 × 2 = 6 行</div></div>
+  </div>
+  <div class="take frag">總次數 = 外層次數 × 內層次數；內層次數每次不一樣時，就<b>一圈一圈加起來</b></div>
+</section>
+
+<section class="slide">
+  <h2>重點整理</h2>
+  <ul class="pts">
+    <li><b>外層走一步，內層跑一圈</b></li>
+    <li>外層管「第幾行」，內層管「這一行的每一個」</li>
+    <li>「清空」放在<b>外層開頭</b>，「說出」放在<b>內層後面</b></li>
+    <li>總次數 = 外層次數 × 內層次數</li>
+  </ul>
+</section>
+
+<div id="navbtn"><button onclick="go(cur-1)">◀ 上一頁</button><button onclick="go(cur+1)">下一頁 ▶</button></div>
+<div id="pager"></div>
+</div>
+
+<script>
+// ---------- 積木資料 ----------
+let uid = 0;
+const id = () => 'b' + (uid++);
+const E = { num: n => ({ e: 'num', n }), v: v => ({ e: 'var', v }), txt: s => ({ e: 'text', s }), join: (...p) => ({ e: 'join', p }) };
+const S = {
+  for: (v, from, to, body, role) => ({ t: 'for', v, from, to, body, role, id: id() }),
+  set: (v, val) => ({ t: 'set', v, val, id: id() }),
+  say: val => ({ t: 'say', val, id: id() }),
+  act: (label, note) => ({ t: 'act', label, note, id: id() }),
+};
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function rx(e, mark) {
+  const c = mark && mark(e) ? ' callout' : '';
+  switch (e.e) {
+    case 'num': return `<span class="p-numw${c}"><span class="pill p-num">${e.n}</span></span>`;
+    case 'var': return `<span class="pill p-var${c}">${e.v}</span>`;
+    case 'text': return `<span class="pill p-text${c}">“<span class="fld">${esc(e.s) || '&nbsp;'}</span>”</span>`;
+    case 'join': return `<span class="pill p-join${c}">字串組合 ${e.p.map(x => rx(x, mark)).join(' ')}</span>`;
+  }
+}
+function rs(s, mark) {
+  const vf = v => `<span class="pill p-varf">${v} ▾</span>`;
+  if (s.t === 'for') return `<div class="stmt c-loop" id="${s.id}"><div class="row">循環計數 ${vf(s.v)} 從 ${rx(s.from, mark)} 到 ${rx(s.to, mark)} 每次增加 ${rx(E.num(1))}</div><div class="mouth"><div class="lab">執行</div><div class="body">${s.body.map(x => rs(x, mark)).join('')}</div></div><div class="foot"></div></div>`;
+  if (s.t === 'set') return `<div class="stmt c-set" id="${s.id}"><div class="row">變數 ${vf(s.v)} 設為 ${rx(s.val, mark)}</div></div>`;
+  if (s.t === 'say') return `<div class="stmt c-say" id="${s.id}"><div class="row">說出 ${rx(s.val, mark)}</div></div>`;
+  if (s.t === 'act') return `<div class="stmt c-act" id="${s.id}"><div class="row">${s.label}</div></div>`;
+}
+
+// ---------- 一步一步執行，記下每一步的畫面 ----------
+function trace(prog, opt) {
+  const env = {}, out = [], frames = [], marks = [];
+  let inner = 0;
+  const show = v => typeof v === 'string' ? `“${v}”` : v;
+  const push = (id, note) => frames.push({ id, note, env: { ...env }, out: [...out], marks: marks.slice(), inner });
+  const ev = e => e.e === 'num' ? e.n : e.e === 'var' ? env[e.v] : e.e === 'text' ? e.s : e.p.map(ev).join('');
+  push(null, opt.start || '按「下一步 ▶」開始');
+  (function ex(list) {
+    for (const s of list) {
+      if (s.t === 'for') {
+        for (let k = ev(s.from); k <= ev(s.to); k++) {
+          env[s.v] = k;
+          if (s.role === 'inner') inner++;
+          if (opt.grid && s.role === 'inner') marks.push([env[opt.grid.r], env[opt.grid.c]]);
+          const who = { outer: '外層', inner: '內層' }[s.role] || '迴圈';
+          push(s.id, `${who}：${s.v} = ${k}` + (opt.forNote ? opt.forNote(s, env) : ''));
+          ex(s.body);
+        }
+      } else if (s.t === 'set') { env[s.v] = ev(s.val); push(s.id, `${s.v} 變成 ${show(env[s.v])}`); }
+      else if (s.t === 'say') { const v = String(ev(s.val)); out.push(v); push(s.id, `說出 “${v}”`); }
+      else if (s.t === 'act') push(s.id, s.note(env));
+    }
+  })(prog);
+  push(null, opt.end ? opt.end(env, inner) : `跑完了！內層一共跑了 ${inner} 次`);
+  return frames;
+}
+
+// ---------- 動畫元件 ----------
+class Anim {
+  constructor(root, d) {
+    this.d = d; this.frames = trace(d.prog, d); this.i = 0; this.timer = null;
+    const g = d.grid;
+    root.innerHTML = `<div class="left"><div class="blocks">${d.prog.map(s => rs(s, d.mark)).join('')}</div></div>
+      <div class="right">
+        <div class="vars">${d.vars.map(v => `<div class="var"><span class="vn">${v}</span><span class="vv" data-v="${v}">—</span></div>`).join('')}</div>
+        <div class="vis">
+          ${g ? `<div class="grid" style="grid-template-columns:auto repeat(${g.cols},64px)">${this.gridHtml(g)}</div>` : ''}
+          ${d.noOut ? '' : `<div class="out"><div class="ttl">說出的內容</div><div class="lines"></div></div>`}
+        </div>
+        <div class="note"></div>
+        <div class="ctrl"><button data-a="reset">⏮ 重來</button><button data-a="prev">◀ 上一步</button><button class="main" data-a="next">下一步 ▶</button><button data-a="play">▶▶ 自動播放</button><span class="prog"></span></div>
+      </div>`;
+    this.root = root;
+    root.querySelectorAll('[data-a]').forEach(b => b.onclick = e => { e.stopPropagation(); this[b.dataset.a](); b.blur(); });
+    this.render(false);
+  }
+  gridHtml(g) {
+    let h = '<div></div>';
+    for (let c = 1; c <= g.cols; c++) h += `<div class="h">${g.colLabel(c)}</div>`;
+    for (let r = 1; r <= g.rows; r++) {
+      h += `<div class="h" style="padding-right:6px">${g.rowLabel(r)}</div>`;
+      for (let c = 1; c <= g.cols; c++) h += `<div class="cell" data-rc="${r}-${c}">${g.cell(r, c)}</div>`;
+    }
+    return h;
+  }
+  render(animate = true) {
+    const f = this.frames[this.i], p = this.frames[this.i - 1];
+    this.root.querySelectorAll('.active').forEach(x => x.classList.remove('active'));
+    if (f.id) document.getElementById(f.id).classList.add('active');
+    this.root.querySelectorAll('.vv').forEach(el => {
+      const v = f.env[el.dataset.v];
+      el.textContent = v === undefined ? '—' : typeof v === 'string' ? `“${v}”` : v;
+      el.classList.remove('pop');
+      if (animate && p && p.env[el.dataset.v] !== v) { void el.offsetWidth; el.classList.add('pop'); }
+    });
+    const lines = this.root.querySelector('.lines');
+    if (lines) lines.innerHTML = f.out.map((l, k) => `<div class="ln${animate && k === f.out.length - 1 && (!p || p.out.length < f.out.length) ? ' new' : ''}">${esc(l)}</div>`).join('');
+    this.root.querySelectorAll('.cell').forEach(c => c.classList.remove('done', 'cur'));
+    f.marks.forEach(([r, c], k) => {
+      const el = this.root.querySelector(`.cell[data-rc="${r}-${c}"]`);
+      if (el) el.classList.add(k === f.marks.length - 1 && this.i < this.frames.length - 1 ? 'cur' : 'done');
+    });
+    this.root.querySelector('.note').textContent = f.note;
+    this.root.querySelector('.prog').textContent = `第 ${this.i} / ${this.frames.length - 1} 步`;
+    this.root.querySelector('[data-a=play]').textContent = this.timer ? '⏸ 暫停' : '▶▶ 自動播放';
+  }
+  next() { if (this.i >= this.frames.length - 1) { this.stop(); return false; } this.i++; this.render(); return true; }
+  prev() { if (this.i <= 0) return false; this.i--; this.render(); return true; }
+  reset() { this.stop(); this.i = 0; this.render(false); }
+  set(i) { this.i = Math.max(0, Math.min(i, this.frames.length - 1)); this.render(false); }
+  play() { if (this.timer) return this.stop(); if (this.i >= this.frames.length - 1) this.i = 0; this.timer = setInterval(() => this.next(), this.d.speed || 750); this.render(false); }
+  stop() { clearInterval(this.timer); this.timer = null; const b = this.root.querySelector('[data-a=play]'); if (b) b.textContent = '▶▶ 自動播放'; }
+}
+
+// 依序顯示 .frag 的步驟（例如先讓學生猜，再揭曉答案）
+class Frags {
+  constructor(slide) { this.els = [...slide.querySelectorAll('.frag')]; this.i = 0; }
+  next() { if (this.i >= this.els.length) return false; this.els[this.i++].classList.add('shown'); return true; }
+  prev() { if (this.i <= 0) return false; this.els[--this.i].classList.remove('shown'); return true; }
+  set(i) { while (this.i < i && this.next()); }
+  stop() {}
+}
+
+// ---------- 各頁的例子 ----------
+const N = E.num, V = E.v, T = E.txt;
+const DEMOS = {
+  review: { vars: ['j', 'line'], prog: [S.set('line', T('')), S.for('j', N(1), N(4), [S.set('line', E.join(V('line'), T('*')))]), S.say(V('line'))],
+            end: () => '跑完了！一層迴圈做出一行 “****”' },
+  jump: { vars: ['group', 'jump'], noOut: true, speed: 450,
+          prog: [S.for('group', N(1), N(3), [S.for('jump', N(1), N(5), [S.act('跳一下 🦘', e => `第 ${e.group} 組，第 ${e.jump} 下 🦘`)], 'inner')], 'outer')],
+          grid: { r: 'group', c: 'jump', rows: 3, cols: 5, rowLabel: r => `第${r}組`, colLabel: c => `${c}`, cell: () => '🦘' },
+          end: (e, n) => `跳完了！一共跳了 ${n} 下` },
+  seats: { vars: ['row', 'seat'],
+           prog: [S.for('row', N(1), N(2), [S.for('seat', N(1), N(3), [S.say(E.join(V('row'), T('-'), V('seat')))], 'inner')], 'outer')],
+           grid: { r: 'row', c: 'seat', rows: 2, cols: 3, rowLabel: r => `第${r}排`, colLabel: c => `${c}`, cell: (r, c) => `${r}-${c}` },
+           end: (e, n) => `排完了！一共 ${n} 張站位牌` },
+  square: { vars: ['i', 'j', 'line'], speed: 600,
+            prog: [S.for('i', N(1), N(3), [S.set('line', T('')), S.for('j', N(1), N(3), [S.set('line', E.join(V('line'), T('*')))], 'inner'), S.say(V('line'))], 'outer')],
+            end: (e, n) => `畫完了！內層一共跑了 3 × 3 = ${n} 次` },
+  triangle: { vars: ['i', 'j', 'line'], speed: 550, mark: e => e.e === 'var' && e.v === 'i',
+              prog: [S.for('i', N(1), N(4), [S.set('line', T('')), S.for('j', N(1), V('i'), [S.set('line', E.join(V('line'), T('*')))], 'inner'), S.say(V('line'))], 'outer')],
+              forNote: (s, e) => s.role === 'outer' ? `（內層這次要跑 ${e.i} 次）` : '',
+              end: (e, n) => `畫完了！內層一共跑了 1 + 2 + 3 + 4 = ${n} 次` },
+};
+
+// 第 7 頁：三種放法比較
+const star = () => E.join(V('line'), T('*'));
+const VARIANTS = [
+  { h: '<span class="ok">✔ 正確</span>', prog: [S.for('i', N(1), N(3), [S.set('line', T('')), S.for('j', N(1), N(3), [S.set('line', star())]), S.say(V('line'))])] },
+  { h: '<span class="bad">✘「說出」放進內層</span>', prog: [S.for('i', N(1), N(3), [S.set('line', T('')), S.for('j', N(1), N(3), [S.set('line', star()), S.say(V('line'))])])] },
+  { h: '<span class="bad">✘「清空」放在最外面</span>', prog: [S.set('line', T('')), S.for('i', N(1), N(3), [S.for('j', N(1), N(3), [S.set('line', star())]), S.say(V('line'))])] },
+];
+document.getElementById('mistakes').innerHTML = VARIANTS.map(v => {
+  const out = trace(v.prog, {}).pop().out;
+  return `<div class="card mini"><h3>${v.h}</h3><div class="blocks">${v.prog.map(s => rs(s)).join('')}</div><div class="outbox frag">${out.join('\n')}</div></div>`;
+}).join('');
+// 卡片太窄時，把積木整組縮小到剛好放得下（頁面顯示後才量得到寬度）
+function fitMini() { document.querySelectorAll('.slide.on .mini .blocks').forEach(b => { b.style.zoom = 1; const w = b.parentElement.clientWidth - 28; if (w > 0 && b.scrollWidth > w) b.style.zoom = w / b.scrollWidth; }); }
+
+// ---------- 換頁與鍵盤 ----------
+const slides = [...document.querySelectorAll('.slide')];
+const steppers = slides.map(s => { const a = s.querySelector('.anim'); return a ? new Anim(a, DEMOS[a.dataset.demo]) : s.querySelector('.frag') ? new Frags(s) : null; });
+let cur = 0;
+function go(n) {
+  n = Math.max(0, Math.min(n, slides.length - 1));
+  steppers[cur]?.stop();
+  slides[cur].classList.remove('on'); cur = n; slides[cur].classList.add('on');
+  fitMini();
+  document.getElementById('pager').textContent = `${cur + 1} / ${slides.length}`;
+  history.replaceState(null, '', '#' + (cur + 1));
+}
+function next() { if (!steppers[cur]?.next()) go(cur + 1); }
+function prev() { if (!steppers[cur]?.prev()) go(cur - 1); }
+addEventListener('keydown', e => {
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); next(); }
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prev(); }
+  else if (e.key === 'Home') go(0);
+  else if (e.key === 'End') go(slides.length - 1);
+  else if (e.key === 'p' || e.key === 'P') steppers[cur]?.play?.();
+  else if (e.key === 'r' || e.key === 'R') steppers[cur]?.reset?.();
+  else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+});
+function fit() { const s = Math.min(innerWidth / 1280, innerHeight / 720); document.getElementById('stage').style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener('resize', fit); fit();
+// 網址 #頁 或 #頁.步 可以直接跳到某一頁的某一步
+const [hs, hstep] = (location.hash.slice(1) || '1').split('.').map(Number);
+go((hs || 1) - 1);
+if (hstep) steppers[cur]?.set(hstep);
+</script>
+</body>
+</html>
