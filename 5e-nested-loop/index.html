@@ -87,6 +87,17 @@ button.main{background:var(--loop);color:#fff}
 .q{font-size:28px;line-height:1.5}
 .ans{font-size:34px;font-weight:700;color:var(--red)}
 ul.pts{font-size:32px;line-height:1.9;margin:10px 0 0;padding-left:1.2em}
+.cloth{display:grid;grid-template-columns:auto repeat(4,96px);gap:8px;align-content:start}
+.cloth .h{font-size:20px;color:#777;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.tc{position:relative;height:96px;border-radius:12px;background:#eee;color:#bbb;font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.tc .c{position:absolute;inset:0;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tc .red{background:#f6c1b5;color:#b3361b}
+.tc .green{background:#c4e5c4;color:#2d6a2d}
+.tc small{font-size:15px;font-weight:400}
+.tc .sum{font-size:20px;color:#333}
+.qs{display:flex;flex-direction:column;gap:14px;flex:1}
+.qcard{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.1);padding:14px 18px;font-size:26px;line-height:1.5}
+.qcard .hintline{color:var(--red);font-weight:700}
 .nest{position:relative;width:340px;height:340px}
 .nest div{position:absolute;border-radius:24px;display:flex;align-items:flex-start;justify-content:center;color:#fff;font-size:24px;font-weight:700;padding-top:12px}
 .nest .o{inset:0;background:var(--loop)}
@@ -162,6 +173,43 @@ ul.pts{font-size:32px;line-height:1.9;margin:10px 0 0;padding-left:1.2em}
     <li>「清空」放在<b>外層開頭</b>，「說出」放在<b>內層後面</b></li>
     <li>總次數 = 外層次數 × 內層次數</li>
   </ul>
+</section>
+
+<section class="slide">
+  <h2>挑戰題：耶誕格子桌布</h2>
+  <div class="sub">R 列、C 行的桌布；左上角是「紅」；上下、左右相鄰的兩格，顏色一定不一樣</div>
+  <div class="cols" style="gap:36px">
+    <div class="cloth" id="cloth1"></div>
+    <div class="qs">
+      <div class="qcard frag" data-step="1">① 第 1 列從「紅」開始，接下來要怎麼排？</div>
+      <div class="qcard frag" data-step="3">② 第 2 列的第 1 格，它上面是「紅」，所以它是什麼顏色？</div>
+      <div class="qcard frag" data-step="5">③ 每一列和上一列比起來，有什麼關係？</div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>找規律：哪些格子是紅色？</h2>
+  <div class="sub">每一格都有自己的「第幾列、第幾行」</div>
+  <div class="cols" style="gap:36px">
+    <div class="cloth" id="cloth2"></div>
+    <div class="qs">
+      <div class="qcard">① 把每一格的「<b>列 + 行</b>」算出來。</div>
+      <div class="qcard frag" data-step="2">② 紅色格子的「列 + 行」有什麼共同點？綠色格子呢？</div>
+      <div class="qcard frag" data-step="3">③ 要怎麼用積木分辨這兩種數？<br><span class="hintline">想想看：「… 除以 2 的餘數」會是多少？</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>動手做之前，先想清楚</h2>
+  <div class="qs">
+    <div class="qcard frag">① 外層迴圈負責什麼？要跑幾次？內層迴圈呢？</div>
+    <div class="qcard frag">② 一列的文字（例如 line）要在哪裡清空？在哪裡說出？<br>（想想「積木放的位置很重要」那一頁）</div>
+    <div class="qcard frag">③ 每一格要接「紅」還是「綠」，要用哪一種積木來做選擇？</div>
+    <div class="qcard frag">④ 做好後先用範例（3 列 4 行）試試，再試只有 1 列 1 行的情況。</div>
+  </div>
+  <div class="take">小提醒：Blockly 變數不分大小寫，迴圈變數別取 <b>r</b>、<b>c</b>（會和 R、C 變成同一個變數）</div>
 </section>
 
 <div id="navbtn"><button onclick="go(cur-1)">◀ 上一頁</button><button onclick="go(cur+1)">下一頁 ▶</button></div>
@@ -284,10 +332,19 @@ class Anim {
 }
 
 // 依序顯示 .frag 的步驟（例如先讓學生猜，再揭曉答案）
+// data-step 相同的元素會一起出現；沒寫 data-step 的照頁面順序一個一個出現
 class Frags {
-  constructor(slide) { this.els = [...slide.querySelectorAll('.frag')]; this.i = 0; }
-  next() { if (this.i >= this.els.length) return false; this.els[this.i++].classList.add('shown'); return true; }
-  prev() { if (this.i <= 0) return false; this.els[--this.i].classList.remove('shown'); return true; }
+  constructor(slide) {
+    const groups = new Map();
+    [...slide.querySelectorAll('.frag')].forEach((el, k) => {
+      const key = el.dataset.step ? Number(el.dataset.step) : 1000 + k;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(el);
+    });
+    this.groups = [...groups.keys()].sort((a, b) => a - b).map(k => groups.get(k)); this.i = 0;
+  }
+  next() { if (this.i >= this.groups.length) return false; this.groups[this.i++].forEach(e => e.classList.add('shown')); return true; }
+  prev() { if (this.i <= 0) return false; this.groups[--this.i].forEach(e => e.classList.remove('shown')); return true; }
   set(i) { while (this.i < i && this.next()); }
   stop() {}
 }
@@ -325,6 +382,20 @@ document.getElementById('mistakes').innerHTML = VARIANTS.map(v => {
   const out = trace(v.prog, {}).pop().out;
   return `<div class="card mini"><h3>${v.h}</h3><div class="blocks">${v.prog.map(s => rs(s)).join('')}</div><div class="outbox frag">${out.join('\n')}</div></div>`;
 }).join('');
+// 挑戰題的格子桌布：沒揭曉的格子顯示「?」
+function cloth(id, R, C, cell) {
+  let h = '<div></div>';
+  for (let c = 1; c <= C; c++) h += `<div class="h">第${c}行</div>`;
+  for (let r = 1; r <= R; r++) {
+    h += `<div class="h">第${r}列</div>`;
+    for (let c = 1; c <= C; c++) h += `<div class="tc">?${cell(r, c)}</div>`;
+  }
+  document.getElementById(id).innerHTML = h;
+}
+const tone = (r, c) => (r + c) % 2 === 0 ? ['red', '紅'] : ['green', '綠'];
+cloth('cloth1', 3, 4, (r, c) => { const [k, t] = tone(r, c); return r + c === 2 ? `<div class="c ${k}">${t}</div>` : `<div class="c ${k} frag" data-step="${2 * r}">${t}</div>`; });
+cloth('cloth2', 3, 4, (r, c) => { const [k, t] = tone(r, c); return `<div class="c ${k}"><small>第${r}列第${c}行</small>${t}<span class="sum frag" data-step="1">${r} + ${c} = ${r + c}</span></div>`; });
+
 // 卡片太窄時，把積木整組縮小到剛好放得下（頁面顯示後才量得到寬度）
 function fitMini() { document.querySelectorAll('.slide.on .mini .blocks').forEach(b => { b.style.zoom = 1; const w = b.parentElement.clientWidth - 28; if (w > 0 && b.scrollWidth > w) b.style.zoom = w / b.scrollWidth; }); }
 
